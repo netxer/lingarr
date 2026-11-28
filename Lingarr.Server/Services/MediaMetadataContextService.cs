@@ -64,16 +64,22 @@ public class MediaMetadataContextService : IMediaMetadataContextService
         {
             var episode = await _dbContext.Episodes
                 .AsNoTracking()
-                .Include(e => e.Season)
-                .ThenInclude(s => s.Show)
                 .FirstOrDefaultAsync(e => e.Id == request.MediaId.Value, cancellationToken);
 
             if (episode != null)
             {
-                var show = episode.Season?.Show;
-                if (show != null)
+                var season = await _dbContext.Seasons
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.Id == episode.SeasonId, cancellationToken);
+                var show = season != null
+                    ? await _dbContext.Shows
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(s => s.Id == season.ShowId, cancellationToken)
+                    : null;
+
+                if (show != null && season != null)
                 {
-                    title = $"{show.Title} - S{episode.Season!.SeasonNumber:D2}E{episode.EpisodeNumber:D2} - {episode.Title}";
+                    title = $"{show.Title} - S{season.SeasonNumber:D2}E{episode.EpisodeNumber:D2} - {episode.Title}";
                     try
                     {
                         var sonarrShow = await _sonarrService.GetShow(show.SonarrId);
@@ -103,6 +109,14 @@ public class MediaMetadataContextService : IMediaMetadataContextService
                 {
                     _logger.LogDebug(ex, "Unable to fetch Sonarr episode metadata for SonarrId {SonarrId}.", episode.SonarrId);
                 }
+
+                _logger.LogInformation(
+                    "Resolved episode metadata for request {RequestId}: title='{Title}', genres={GenreCount}, seriesOverviewLen={SeriesLen}, episodeOverviewLen={EpLen}",
+                    request.Id,
+                    title,
+                    genres?.Count ?? 0,
+                    seriesOverview?.Length ?? 0,
+                    episodeOverview?.Length ?? 0);
             }
         }
 
