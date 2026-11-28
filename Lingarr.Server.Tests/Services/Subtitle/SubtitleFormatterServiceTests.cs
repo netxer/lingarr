@@ -1,6 +1,14 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 using Lingarr.Server.Interfaces.Services.Subtitle;
+using Lingarr.Server.Models;
+using Lingarr.Server.Models.FileSystem;
+using Lingarr.Server.Services;
 using Lingarr.Server.Services.Subtitle;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Lingarr.Server.Tests.Services.Subtitle;
@@ -231,5 +239,118 @@ public class SubtitleFormatterServiceTests
         var input = "{\\p1}m 0 0 text without close";
         var result = SubtitleFormatterService.RemoveMarkup(input);
         Assert.Equal(string.Empty, result);
+    }
+
+    // ===== RTL BiDi marker wrapping =====
+
+    [Theory]
+    [InlineData("מה קרה?", "\u202Bמה קרה?\u202C")]
+    [InlineData("הגענו לקיוטו!", "\u202Bהגענו לקיוטו!\u202C")]
+    [InlineData("שלום, עולם.", "\u202Bשלום, עולם.\u202C")]
+    [InlineData("كيف حالك؟", "\u202Bكيف حالك؟\u202C")]
+    public void WrapRtlLine_PlainRtlText_WrapsWithRleAndPdf(string input, string expected)
+    {
+        Assert.Equal(expected, SubtitleFormatterService.WrapRtlLine(input));
+    }
+
+    [Theory]
+    [InlineData("<i>מה קרה?</i>", "<i>\u202Bמה קרה?\u202C</i>")]
+    [InlineData("<b><i>שלום!</i></b>", "<b><i>\u202Bשלום!\u202C</i></b>")]
+    [InlineData("<font color=\"#fff\">מה?</font>", "<font color=\"#fff\">\u202Bמה?\u202C</font>")]
+    [InlineData("{\\an8}מה קרה?", "{\\an8}\u202Bמה קרה?\u202C")]
+    [InlineData("{\\i1}מה קרה?{\\i0}", "{\\i1}\u202Bמה קרה?\u202C{\\i0}")]
+    public void WrapRtlLine_WithFormattingTags_PreservesOuterTags(string input, string expected)
+    {
+        Assert.Equal(expected, SubtitleFormatterService.WrapRtlLine(input));
+    }
+
+    [Theory]
+    [InlineData("\u202Bמה קרה?\u202C")]
+    [InlineData("<i>\u202Bמה קרה?\u202C</i>")]
+    [InlineData("{\\an8}\u202Bמה קרה?\u202C")]
+    public void WrapRtlLine_AlreadyWrapped_IsIdempotent(string input)
+    {
+        Assert.Equal(input, SubtitleFormatterService.WrapRtlLine(input));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("<i></i>")]
+    [InlineData("{\\an8}")]
+    public void WrapRtlLine_EmptyOrTagOnly_ReturnsUnchanged(string input)
+    {
+        Assert.Equal(input, SubtitleFormatterService.WrapRtlLine(input));
+    }
+
+    [Fact]
+    public void WrapRtlLine_MultiLineString_WrapsEachLineSeparately()
+    {
+        var input = "מה קרה?\nשום דבר!";
+        var expected = "\u202Bמה קרה?\u202C\n\u202Bשום דבר!\u202C";
+        Assert.Equal(expected, SubtitleFormatterService.WrapRtlLine(input));
+    }
+
+    [Theory]
+    [InlineData("\u202Bמה קרה?\u202C", "מה קרה?")]
+    [InlineData("<i>\u202Bמה קרה?\u202C</i>", "<i>מה קרה?</i>")]
+    [InlineData("מה קרה?", "מה קרה?")]
+    [InlineData("", "")]
+    public void StripRtlMarkers_RemovesRleAndPdfMarkers(string input, string expected)
+    {
+        Assert.Equal(expected, SubtitleFormatterService.StripRtlMarkers(input));
+    }
+
+    [Fact]
+    public async Task ApplyRtlMarkers_WrittenToSrt_ContainsMarkersAndPassesValidation()
+    {
+        var items = new List<SubtitleItem>
+        {
+            new()
+            {
+                Position = 1,
+                StartTime = 1000,
+                EndTime = 3000,
+                TranslatedLines = ["מה קרה?", "<i>גברתי?</i>"]
+            },
+            new()
+            {
+                Position = 2,
+                StartTime = 4000,
+                EndTime = 6000,
+                TranslatedLines = ["הגענו לקיוטו!"]
+            }
+        };
+
+        SubtitleFormatterService.ApplyRtlMarkers(items);
+
+        var tempFile = Path.Combine(Path.GetTempPath(), $"lingarr_rtl_test_{Guid.NewGuid()}.he.srt");
+        try
+        {
+            var subtitleService = new SubtitleService(
+                NullLogger<SubtitleService>.Instance,
+                new LanguageCodeService());
+            await subtitleService.WriteSubtitles(tempFile, items, stripSubtitleFormatting: false);
+
+            var written = await File.ReadAllTextAsync(tempFile, Encoding.UTF8, TestContext.Current.CancellationToken);
+            Assert.Contains("\u202Bמה קרה?\u202C", written);
+            Assert.Contains("<i>\u202Bגברתי?\u202C</i>", written);
+            Assert.Contains("\u202Bהגענו לקיוטו!\u202C", written);
+
+            var isValid = subtitleService.ValidateSubtitle(tempFile, new SubtitleValidationOptions
+            {
+                MaxFileSizeBytes = 1024 * 1024,
+                MaxSubtitleLength = 500,
+                MinSubtitleLength = 1,
+                MinDurationMs = 500,
+                MaxDurationSecs = 10,
+                StripSubtitleFormatting = false
+            });
+            Assert.True(isValid);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
     }
 }

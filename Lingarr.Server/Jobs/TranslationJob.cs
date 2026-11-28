@@ -10,6 +10,7 @@ using Lingarr.Server.Interfaces.Services;
 using Lingarr.Server.Interfaces.Services.Translation;
 using Lingarr.Server.Models.FileSystem;
 using Lingarr.Server.Services;
+using Lingarr.Server.Services.Subtitle;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Extensions;
 using SubtitleValidationOptions = Lingarr.Server.Models.SubtitleValidationOptions;
@@ -94,6 +95,7 @@ public class TranslationJob
                 SettingKeys.Translation.FixOverlappingSubtitles,
                 SettingKeys.Translation.StripSubtitleFormatting,
                 SettingKeys.Translation.PreserveLineBreaks,
+                SettingKeys.Translation.AddRtlMarkers,
                 SettingKeys.Translation.AddTranslatorInfo,
 
                 SettingKeys.SubtitleValidation.ValidateSubtitles,
@@ -115,6 +117,7 @@ public class TranslationJob
             var instances = await _translationServiceInstanceService.GetInstances();
             var stripSubtitleFormatting = settings[SettingKeys.Translation.StripSubtitleFormatting] == "true";
             var preserveLineBreaks = settings[SettingKeys.Translation.PreserveLineBreaks] == "true";
+            var addRtlMarkers = settings.GetValueOrDefault(SettingKeys.Translation.AddRtlMarkers) != "false";
             var addTranslatorInfo = settings[SettingKeys.Translation.AddTranslatorInfo] == "true";
             var validateSubtitles = settings[SettingKeys.SubtitleValidation.ValidateSubtitles] != "false";
             var removeLanguageTag = settings[SettingKeys.Translation.RemoveLanguageTag] != "false";
@@ -254,6 +257,11 @@ public class TranslationJob
             if (settings[SettingKeys.Translation.FixOverlappingSubtitles] == "true")
             {
                 translatedSubtitles = _subtitleService.FixOverlappingSubtitles(translatedSubtitles);
+            }
+
+            if (addRtlMarkers && LanguageCodeService.IsRightToLeft(request.TargetLanguage))
+            {
+                SubtitleFormatterService.ApplyRtlMarkers(translatedSubtitles);
             }
 
             if (addTranslatorInfo)

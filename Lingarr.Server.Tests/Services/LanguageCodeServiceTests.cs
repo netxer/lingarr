@@ -277,4 +277,35 @@ public class LanguageCodeServiceTests
     }
 
     #endregion
+
+    #region IsRightToLeft Tests
+
+    [Theory]
+    [InlineData("he")]
+    [InlineData("he-IL")]
+    [InlineData("heb")]
+    [InlineData("ar")]
+    [InlineData("ar-SA")]
+    [InlineData("fa")]
+    [InlineData("ur")]
+    public void IsRightToLeft_WithRtlLanguageCodes_ReturnsTrue(string code)
+    {
+        Assert.True(LanguageCodeService.IsRightToLeft(code));
+    }
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("en-US")]
+    [InlineData("ru")]
+    [InlineData("nl")]
+    [InlineData("zh-CN")]
+    [InlineData("")]
+    [InlineData(null)]
+    [InlineData("invalid")]
+    public void IsRightToLeft_WithLtrOrInvalidLanguageCodes_ReturnsFalse(string? code)
+    {
+        Assert.False(LanguageCodeService.IsRightToLeft(code));
+    }
+
+    #endregion
 }
