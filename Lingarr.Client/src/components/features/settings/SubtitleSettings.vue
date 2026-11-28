@@ -57,6 +57,18 @@
                 </ToggleButton>
 
                 <div class="flex flex-col space-x-2">
+                    <span class="font-semibold">Add RTL direction markers:</span>
+                    Wrap translated lines for right-to-left languages (such as Hebrew and Arabic)
+                    with Unicode BiDi markers (U+202B / U+202C) so punctuation renders on the
+                    correct side in LTR-default players like Jellyfin.
+                </div>
+                <ToggleButton v-model="addRtlMarkers">
+                    <span class="text-primary-content text-sm font-medium">
+                        {{ addRtlMarkers == 'true' ? 'Enabled' : 'Disabled' }}
+                    </span>
+                </ToggleButton>
+
+                <div class="flex flex-col space-x-2">
                     <span class="font-semibold">Add translator info</span>
                     Add translator info at the beginning of subtitles.
                 </div>
@@ -143,6 +155,14 @@ const preserveLineBreaks = computed({
     get: (): string => settingsStore.getSetting(SETTINGS.PRESERVE_LINE_BREAKS) as string,
     set: (newValue: string): void => {
         settingsStore.updateSetting(SETTINGS.PRESERVE_LINE_BREAKS, newValue, true)
+        saveNotification.value?.show()
+    }
+})
+
+const addRtlMarkers = computed({
+    get: (): string => settingsStore.getSetting(SETTINGS.ADD_RTL_MARKERS) as string,
+    set: (newValue: string): void => {
+        settingsStore.updateSetting(SETTINGS.ADD_RTL_MARKERS, newValue, true)
         saveNotification.value?.show()
     }
 })

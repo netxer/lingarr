@@ -927,4 +927,50 @@ public class TranslateControllerContentTests : IDisposable
         var translationRequest = await _context.TranslationRequests.SingleAsync();
         Assert.Equal(TranslationStatus.Failed, translationRequest.Status);
     }
+
+    [Fact]
+    public async Task TranslateContent_RtlTargetWithAddRtlMarkersEnabled_WrapsTranslatedLines()
+    {
+        _settings[SettingKeys.Translation.AddRtlMarkers] = "true";
+        _translationServiceMock
+            .As<IBatchTranslationService>()
+            .Setup(service => service.TranslateBatchAsync(
+                It.IsAny<List<BatchSubtitleItem>>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((List<BatchSubtitleItem> items, string _, string _, CancellationToken _) =>
+                items.ToDictionary(item => item.Position, _ => "מה קרה?"));
+
+        var content = NewContent("What happened?", "Really?");
+        content.TargetLanguage = "he";
+
+        var response = await _controller.TranslateContent(content);
+        var lines = AssertOk(response);
+
+        Assert.All(lines, line => Assert.Equal("\u202Bמה קרה?\u202C", line.Line));
+    }
+
+    [Fact]
+    public async Task TranslateContent_RtlTargetWithAddRtlMarkersDisabled_LeavesTranslatedLinesPlain()
+    {
+        _settings[SettingKeys.Translation.AddRtlMarkers] = "false";
+        _translationServiceMock
+            .As<IBatchTranslationService>()
+            .Setup(service => service.TranslateBatchAsync(
+                It.IsAny<List<BatchSubtitleItem>>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((List<BatchSubtitleItem> items, string _, string _, CancellationToken _) =>
+                items.ToDictionary(item => item.Position, _ => "מה קרה?"));
+
+        var content = NewContent("What happened?", "Really?");
+        content.TargetLanguage = "he";
+
+        var response = await _controller.TranslateContent(content);
+        var lines = AssertOk(response);
+
+        Assert.All(lines, line => Assert.Equal("מה קרה?", line.Line));
+    }
 }

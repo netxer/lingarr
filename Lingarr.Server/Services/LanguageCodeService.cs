@@ -39,6 +39,13 @@ public class LanguageCodeService
 
     public bool Validate(string? languageCode) => FindCulture(languageCode) != null;
 
+    /// <summary>
+    /// Returns true when the language code resolves to a right-to-left culture
+    /// (for example Hebrew, Arabic, Persian, or Urdu).
+    /// </summary>
+    public static bool IsRightToLeft(string? languageCode) =>
+        FindCulture(languageCode)?.TextInfo.IsRightToLeft == true;
+
     public string GetCultureName(string languageCode) =>
         FindCulture(languageCode)?.EnglishName
         ?? throw new ArgumentException($"Invalid language code: '{languageCode}'", nameof(languageCode));

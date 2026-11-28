@@ -559,6 +559,8 @@ public class TranslationRequestService : ITranslationRequestService
 
         var stripSubtitleFormatting =
             await _settingService.GetSetting(SettingKeys.Translation.StripSubtitleFormatting) == "true";
+        var addRtlMarkers =
+            await _settingService.GetSetting(SettingKeys.Translation.AddRtlMarkers) != "false";
 
         var translatedSubtitles = await _subtitleService.ReadSubtitles(translationRequest.TranslatedSubtitle);
         var target = translatedSubtitles.FirstOrDefault(subtitle => subtitle.Position == applyRequest.Position);
@@ -589,6 +591,11 @@ public class TranslationRequestService : ITranslationRequestService
             sourceText,
             applyRequest.Target,
             service);
+
+        if (addRtlMarkers && LanguageCodeService.IsRightToLeft(translationRequest.TargetLanguage))
+        {
+            SubtitleFormatterService.ApplyRtlMarkers(translatedSubtitles);
+        }
 
         await _subtitleService.WriteSubtitles(
             translationRequest.TranslatedSubtitle,
@@ -831,12 +838,15 @@ public class TranslationRequestService : ITranslationRequestService
                 SettingKeys.Translation.MaxBatchSize,
                 SettingKeys.Translation.StripSubtitleFormatting,
                 SettingKeys.Translation.PreserveLineBreaks,
+                SettingKeys.Translation.AddRtlMarkers,
                 SettingKeys.Translation.AiContextBefore,
                 SettingKeys.Translation.AiContextAfter,
                 SettingKeys.Translation.AiContextUseTranslated
             ]);
             var preserveLineBreaks = settings[SettingKeys.Translation.PreserveLineBreaks] == "true";
             var stripSubtitleFormatting = settings[SettingKeys.Translation.StripSubtitleFormatting] == "true";
+            var wrapRtl = settings.GetValueOrDefault(SettingKeys.Translation.AddRtlMarkers) != "false"
+                && LanguageCodeService.IsRightToLeft(translateAbleContent.TargetLanguage);
             var instances = await _translationServiceInstanceService.GetInstances();
             var services = _translationServiceFactory.CreateTranslationServices(instances);
             if (services.Count == 0)
@@ -895,12 +905,16 @@ public class TranslationRequestService : ITranslationRequestService
                         translationRequest.Title,
                         translationRequest.SourceLanguage, translationRequest.TargetLanguage, latestRequest.Id);
                     var targets = storedLines.ToDictionary(line => line.Position, line => line.Target);
-                    return translateAbleContent.Lines.Select(line => new BatchTranslatedLine
+                    return translateAbleContent.Lines.Select(line =>
                     {
-                        Position = line.Position,
-                        Line = stripSubtitleFormatting
+                        var text = stripSubtitleFormatting
                             ? SubtitleFormatterService.RemoveMarkup(targets[line.Position])
-                            : targets[line.Position]
+                            : targets[line.Position];
+                        return new BatchTranslatedLine
+                        {
+                            Position = line.Position,
+                            Line = wrapRtl ? SubtitleFormatterService.WrapRtlLine(text) : text
+                        };
                     }).ToArray();
                 }
             }
@@ -947,10 +961,14 @@ public class TranslationRequestService : ITranslationRequestService
                     maxSize,
                     cancellationToken);
 
-                results = subtitleItems.Select(subtitle => new BatchTranslatedLine
+                results = subtitleItems.Select(subtitle =>
                 {
-                    Position = subtitle.Position,
-                    Line = string.Join(" ", subtitle.TranslatedLines)
+                    var translatedText = string.Join(" ", subtitle.TranslatedLines);
+                    return new BatchTranslatedLine
+                    {
+                        Position = subtitle.Position,
+                        Line = wrapRtl ? SubtitleFormatterService.WrapRtlLine(translatedText) : translatedText
+                    };
                 }).ToArray();
 
                 _logger.LogInformation("Batch translation completed successfully. Processed {resultCount} translated lines", results.Length);
@@ -998,12 +1016,13 @@ public class TranslationRequestService : ITranslationRequestService
                 results = subtitleItems.Select(subtitle =>
                 {
                     var translatedText = string.Join(" ", subtitle.TranslatedLines);
+                    var line = stripSubtitleFormatting
+                        ? SubtitleFormatterService.RemoveMarkup(translatedText)
+                        : translatedText;
                     return new BatchTranslatedLine
                     {
                         Position = subtitle.Position,
-                        Line = stripSubtitleFormatting
-                            ? SubtitleFormatterService.RemoveMarkup(translatedText)
-                            : translatedText
+                        Line = wrapRtl ? SubtitleFormatterService.WrapRtlLine(line) : line
                     };
                 }).ToArray();
 

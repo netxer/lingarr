@@ -9,6 +9,8 @@ using Lingarr.Server.Filters;
 using Lingarr.Server.Interfaces.Services;
 using Lingarr.Server.Interfaces.Services.Translation;
 using Lingarr.Server.Models.FileSystem;
+using Lingarr.Server.Services;
+using Lingarr.Server.Services.Subtitle;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Extensions;
 
@@ -79,9 +81,12 @@ public class ProofreadJob
             }
 
             var settings = await _settings.GetSettings([
-                SettingKeys.Translation.StripSubtitleFormatting
+                SettingKeys.Translation.StripSubtitleFormatting,
+                SettingKeys.Translation.AddRtlMarkers
             ]);
             var stripSubtitleFormatting = settings[SettingKeys.Translation.StripSubtitleFormatting] == "true";
+            var addRtlMarkers = settings.GetValueOrDefault(SettingKeys.Translation.AddRtlMarkers) != "false";
+            var isRtl = LanguageCodeService.IsRightToLeft(request.TargetLanguage);
             var instances = await _translationServiceInstanceService.GetInstances();
             var services = _translationServiceFactory.CreateTranslationServices(instances);
             var proofreadEntry = services.FirstOrDefault(entry => entry.Service is IProofreadService);
@@ -116,6 +121,10 @@ public class ProofreadJob
                 {
                     var sourceText = string.Join(" ", ContentLines(sourceSubtitle, stripSubtitleFormatting));
                     var translatedText = string.Join(" ", ContentLines(subtitle, stripSubtitleFormatting));
+                    if (isRtl)
+                    {
+                        translatedText = SubtitleFormatterService.StripRtlMarkers(translatedText);
+                    }
 
                     if (!string.IsNullOrWhiteSpace(sourceText) && !string.IsNullOrWhiteSpace(translatedText))
                     {
@@ -126,17 +135,21 @@ public class ProofreadJob
                             request.TargetLanguage,
                             cancellationToken);
 
-                        if (!string.IsNullOrWhiteSpace(proofread)
-                            && !string.Equals(proofread.Trim(), translatedText.Trim(), StringComparison.Ordinal))
+                        var normalizedProofread = isRtl
+                            ? SubtitleFormatterService.StripRtlMarkers(proofread)
+                            : proofread;
+
+                        if (!string.IsNullOrWhiteSpace(normalizedProofread)
+                            && !string.Equals(normalizedProofread.Trim(), translatedText.Trim(), StringComparison.Ordinal))
                         {
-                            subtitle.TranslatedLines = [proofread];
+                            subtitle.TranslatedLines = [normalizedProofread];
                             revised++;
 
                             await _progressService.EmitProofreadLine(
                                 request,
                                 subtitle.Position,
                                 sourceText,
-                                proofread,
+                                normalizedProofread,
                                 proofreadEntry.Name);
                         }
                     }
@@ -148,6 +161,11 @@ public class ProofreadJob
                     await _progressService.Emit(request, progress);
                     lastProgress = progress;
                 }
+            }
+
+            if (addRtlMarkers && isRtl)
+            {
+                SubtitleFormatterService.ApplyRtlMarkers(translatedSubtitles);
             }
 
             await _subtitleService.WriteSubtitles(
