@@ -161,6 +161,7 @@ public static class ServiceCollectionExtensions
         builder.Services.AddScoped<IImageService, ImageService>();
         builder.Services.AddScoped<IIntegrationService, IntegrationService>();
         builder.Services.AddScoped<IMediaService, MediaService>();
+        builder.Services.AddScoped<IMediaMetadataContextService, MediaMetadataContextService>();
         builder.Services.AddScoped<IProgressService, ProgressService>();
         builder.Services.AddScoped<IRadarrService, RadarrService>();
         builder.Services.AddScoped<ISonarrService, SonarrService>();

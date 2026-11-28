@@ -17,6 +17,11 @@ public interface ISonarrService
     Task<List<SonarrShow>?> GetShows();
 
     /// <summary>
+    /// Asynchronously retrieves a single show by its Sonarr series ID.
+    /// </summary>
+    Task<SonarrShow?> GetShow(int seriesId);
+
+    /// <summary>
     /// Asynchronously retrieves a list of episodes for a specified series and season from the Sonarr API.
     /// </summary>
     /// <param name="seriesNumber">The ID of the series for which episodes are to be retrieved.</param>

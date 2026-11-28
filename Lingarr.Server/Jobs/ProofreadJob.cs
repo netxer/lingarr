@@ -11,6 +11,7 @@ using Lingarr.Server.Interfaces.Services.Translation;
 using Lingarr.Server.Models.FileSystem;
 using Lingarr.Server.Services;
 using Lingarr.Server.Services.Subtitle;
+using Lingarr.Server.Services.Translation.Base;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Extensions;
 
@@ -28,6 +29,7 @@ public class ProofreadJob
     private readonly ITranslationServiceInstanceService _translationServiceInstanceService;
     private readonly ITranslationRequestService _translationRequestService;
     private readonly ITranslationRequestEventService _eventService;
+    private readonly IMediaMetadataContextService _mediaMetadataContextService;
 
     public ProofreadJob(
         ILogger<ProofreadJob> logger,
@@ -39,7 +41,8 @@ public class ProofreadJob
         ITranslationServiceFactory translationServiceFactory,
         ITranslationServiceInstanceService translationServiceInstanceService,
         ITranslationRequestService translationRequestService,
-        ITranslationRequestEventService eventService)
+        ITranslationRequestEventService eventService,
+        IMediaMetadataContextService mediaMetadataContextService)
     {
         _logger = logger;
         _settings = settings;
@@ -51,6 +54,7 @@ public class ProofreadJob
         _translationServiceInstanceService = translationServiceInstanceService;
         _translationRequestService = translationRequestService;
         _eventService = eventService;
+        _mediaMetadataContextService = mediaMetadataContextService;
     }
 
     [AutomaticRetry(Attempts = 0)]
@@ -82,10 +86,12 @@ public class ProofreadJob
 
             var settings = await _settings.GetSettings([
                 SettingKeys.Translation.StripSubtitleFormatting,
-                SettingKeys.Translation.AddRtlMarkers
+                SettingKeys.Translation.AddRtlMarkers,
+                SettingKeys.Translation.IncludeMediaMetadata
             ]);
             var stripSubtitleFormatting = settings[SettingKeys.Translation.StripSubtitleFormatting] == "true";
             var addRtlMarkers = settings.GetValueOrDefault(SettingKeys.Translation.AddRtlMarkers) != "false";
+            var includeMediaMetadata = settings.GetValueOrDefault(SettingKeys.Translation.IncludeMediaMetadata) != "false";
             var isRtl = LanguageCodeService.IsRightToLeft(request.TargetLanguage);
             var instances = await _translationServiceInstanceService.GetInstances();
             var services = _translationServiceFactory.CreateTranslationServices(instances);
@@ -94,6 +100,14 @@ public class ProofreadJob
             {
                 throw new TranslationException(
                     $"No configured translation service supports proofreading: [{string.Join(", ", instances.Select(instance => instance.Name))}]");
+            }
+            if (includeMediaMetadata && proofreadEntry.Service is BaseLanguageService proofreadLanguageService)
+            {
+                var mediaContext = await _mediaMetadataContextService.BuildMediaContextAsync(request, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(mediaContext))
+                {
+                    proofreadLanguageService.MediaContext = mediaContext;
+                }
             }
 
             _logger.LogInformation("ProofreadJob started for subtitle: |Green|{filePath}|/Green|",

@@ -104,6 +104,7 @@ public static class SettingKeys
         public const string StripSubtitleFormatting = "strip_subtitle_formatting";
         public const string PreserveLineBreaks = "preserve_line_breaks";
         public const string AddRtlMarkers = "add_rtl_markers";
+        public const string IncludeMediaMetadata = "include_media_metadata";
         public const string AddTranslatorInfo = "add_translator_info";
         public const string UseBatchTranslation = "use_batch_translation";
         public const string MaxBatchSize = "max_batch_size";

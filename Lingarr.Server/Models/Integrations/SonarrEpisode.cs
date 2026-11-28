@@ -10,6 +10,8 @@ public class SonarrEpisode
     public required int EpisodeNumber { get; set; }
     [JsonPropertyName("title")]
     public required string Title { get; set; }
+    [JsonPropertyName("overview")]
+    public string? Overview { get; set; }
     [JsonPropertyName("seasonNumber")]
     public required int SeasonNumber { get; set; }
     [JsonPropertyName("monitored")]

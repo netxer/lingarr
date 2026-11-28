@@ -11,6 +11,7 @@ using Lingarr.Server.Interfaces.Services.Translation;
 using Lingarr.Server.Models.FileSystem;
 using Lingarr.Server.Services;
 using Lingarr.Server.Services.Subtitle;
+using Lingarr.Server.Services.Translation.Base;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Extensions;
 using SubtitleValidationOptions = Lingarr.Server.Models.SubtitleValidationOptions;
@@ -30,6 +31,7 @@ public class TranslationJob
     private readonly ITranslationServiceInstanceService _translationServiceInstanceService;
     private readonly ITranslationRequestService _translationRequestService;
     private readonly ITranslationRequestEventService _eventService;
+    private readonly IMediaMetadataContextService _mediaMetadataContextService;
 
     public TranslationJob(
         ILogger<TranslationJob> logger,
@@ -42,7 +44,8 @@ public class TranslationJob
         ITranslationServiceFactory translationServiceFactory,
         ITranslationServiceInstanceService translationServiceInstanceService,
         ITranslationRequestService translationRequestService,
-        ITranslationRequestEventService eventService)
+        ITranslationRequestEventService eventService,
+        IMediaMetadataContextService mediaMetadataContextService)
     {
         _logger = logger;
         _settings = settings;
@@ -55,6 +58,7 @@ public class TranslationJob
         _translationServiceInstanceService = translationServiceInstanceService;
         _translationRequestService = translationRequestService;
         _eventService = eventService;
+        _mediaMetadataContextService = mediaMetadataContextService;
     }
 
     [AutomaticRetry(Attempts = 0)]
@@ -96,6 +100,7 @@ public class TranslationJob
                 SettingKeys.Translation.StripSubtitleFormatting,
                 SettingKeys.Translation.PreserveLineBreaks,
                 SettingKeys.Translation.AddRtlMarkers,
+                SettingKeys.Translation.IncludeMediaMetadata,
                 SettingKeys.Translation.AddTranslatorInfo,
 
                 SettingKeys.SubtitleValidation.ValidateSubtitles,
@@ -183,6 +188,22 @@ public class TranslationJob
             if (services.Count == 0)
             {
                 throw new TranslationException($"No usable translation services configured: [{string.Join(", ", instances.Select(instance => instance.Name))}]");
+            }
+            var includeMediaMetadata = settings.GetValueOrDefault(SettingKeys.Translation.IncludeMediaMetadata) != "false";
+            if (includeMediaMetadata && services.Any(entry => entry.Service is BaseLanguageService))
+            {
+                var mediaContext = await _mediaMetadataContextService.BuildMediaContextAsync(request, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(mediaContext))
+                {
+                    foreach (var entry in services)
+                    {
+                        if (entry.Service is BaseLanguageService languageService)
+                        {
+                            languageService.MediaContext = mediaContext;
+                        }
+                    }
+                    _logger.LogInformation("Attached media metadata context to translation request {RequestId}.", request.Id);
+                }
             }
             var serviceType = instances[0].Provider;
             var translationService = services[0].Service;

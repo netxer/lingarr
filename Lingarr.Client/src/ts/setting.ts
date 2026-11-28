@@ -25,6 +25,7 @@ export const SETTINGS = {
     STRIP_SUBTITLE_FORMATTING: 'strip_subtitle_formatting',
     PRESERVE_LINE_BREAKS: 'preserve_line_breaks',
     ADD_RTL_MARKERS: 'add_rtl_markers',
+    INCLUDE_MEDIA_METADATA: 'include_media_metadata',
     ADD_TRANSLATOR_INFO: 'add_translator_info',
     SUBTITLE_VALIDATION_ENABLED: 'subtitle_validation_enabled',
     SUBTITLE_VALIDATION_MAXDURATIONSECS: 'subtitle_validation_maxdurationsecs',
@@ -84,6 +85,7 @@ export interface ISettings {
     strip_subtitle_formatting: string
     preserve_line_breaks: string
     add_rtl_markers: string
+    include_media_metadata: string
     add_translator_info: string
     theme: ITheme
     locale: ILocale

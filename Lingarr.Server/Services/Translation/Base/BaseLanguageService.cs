@@ -29,6 +29,11 @@ public abstract class BaseLanguageService : BaseTranslationService
     protected string? _proofreadUserPrompt;
     protected Dictionary<string, string> _replacements;
 
+    /// <summary>
+    /// Optional per-job media metadata context appended to the system prompt for AI providers.
+    /// </summary>
+    public string? MediaContext { get; set; }
+
     protected BaseLanguageService(
         ISettingService settings,
         ILogger logger,
@@ -63,7 +68,7 @@ public abstract class BaseLanguageService : BaseTranslationService
             ["contextBefore"] = string.Join("\n", contextLinesBefore ?? []),
             ["contextAfter"] = string.Join("\n", contextLinesAfter ?? [])
         };
-        var systemPrompt = ReplacePlaceholders(_prompt, replacements);
+        var systemPrompt = AppendMediaContext(ReplacePlaceholders(_prompt, replacements));
         var userMessage = string.IsNullOrEmpty(_userPrompt)
             ? lineToTranslate
             : ReplacePlaceholders(_userPrompt, replacements);
@@ -81,7 +86,7 @@ public abstract class BaseLanguageService : BaseTranslationService
             ["contextBefore"] = string.Empty,
             ["contextAfter"] = string.Empty
         };
-        replacements["systemPrompt"] = ReplacePlaceholders(_prompt, replacements);
+        replacements["systemPrompt"] = AppendMediaContext(ReplacePlaceholders(_prompt, replacements));
         replacements["userMessage"] = serializedBatch;
         return replacements;
     }
@@ -100,13 +105,25 @@ public abstract class BaseLanguageService : BaseTranslationService
             ["contextBefore"] = string.Empty,
             ["contextAfter"] = string.Empty
         };
-        var systemPrompt = ReplacePlaceholders(_proofreadPrompt, replacements);
+        var systemPrompt = AppendMediaContext(ReplacePlaceholders(_proofreadPrompt, replacements));
         var userMessage = string.IsNullOrEmpty(_proofreadUserPrompt)
             ? translatedLine
             : ReplacePlaceholders(_proofreadUserPrompt, replacements);
         replacements["systemPrompt"] = systemPrompt;
         replacements["userMessage"] = userMessage;
         return replacements;
+    }
+
+    private string AppendMediaContext(string systemPrompt)
+    {
+        if (string.IsNullOrWhiteSpace(MediaContext))
+        {
+            return systemPrompt;
+        }
+
+        return string.IsNullOrWhiteSpace(systemPrompt)
+            ? MediaContext
+            : $"{systemPrompt}\n\n{MediaContext}";
     }
 
     /// <inheritdoc />

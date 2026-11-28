@@ -8,6 +8,10 @@ public class RadarrMovie
     public required int Id { get; set; }
     [JsonPropertyName("title")]
     public required string Title { get; set; }
+    [JsonPropertyName("overview")]
+    public string? Overview { get; set; }
+    [JsonPropertyName("genres")]
+    public List<string>? Genres { get; set; }
     [JsonPropertyName("path")]
     public required string Path { get; set; }
     [JsonPropertyName("rootFolderPath")]

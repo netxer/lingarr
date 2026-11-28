@@ -69,6 +69,18 @@
                 </ToggleButton>
 
                 <div class="flex flex-col space-x-2">
+                    <span class="font-semibold">Include media metadata in AI prompt:</span>
+                    Automatically fetch series/episode or movie title, genres, and synopsis from
+                    Sonarr/Radarr and include them in the AI system prompt to improve character
+                    names, tone, and grammatical gender accuracy.
+                </div>
+                <ToggleButton v-model="includeMediaMetadata">
+                    <span class="text-primary-content text-sm font-medium">
+                        {{ includeMediaMetadata == 'true' ? 'Enabled' : 'Disabled' }}
+                    </span>
+                </ToggleButton>
+
+                <div class="flex flex-col space-x-2">
                     <span class="font-semibold">Add translator info</span>
                     Add translator info at the beginning of subtitles.
                 </div>
@@ -163,6 +175,14 @@ const addRtlMarkers = computed({
     get: (): string => settingsStore.getSetting(SETTINGS.ADD_RTL_MARKERS) as string,
     set: (newValue: string): void => {
         settingsStore.updateSetting(SETTINGS.ADD_RTL_MARKERS, newValue, true)
+        saveNotification.value?.show()
+    }
+})
+
+const includeMediaMetadata = computed({
+    get: (): string => settingsStore.getSetting(SETTINGS.INCLUDE_MEDIA_METADATA) as string,
+    set: (newValue: string): void => {
+        settingsStore.updateSetting(SETTINGS.INCLUDE_MEDIA_METADATA, newValue, true)
         saveNotification.value?.show()
     }
 })
